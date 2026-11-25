@@ -49,6 +49,7 @@ setup(
         "dnspython",
         "bip_utils",
         "toml",
+        "netifaces",
 
         # "cosmpy",  # Replaced by sentinel-python-sdk + mospy
 
