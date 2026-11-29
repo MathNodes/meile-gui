@@ -24,20 +24,26 @@ class TimeoutSession(requests.Session):
         return super().request(*args, **kwargs)
 
 class MakeRequest():
-    def __init__(self, TIMEOUT=DEFAULT_TIMEOUT, headers=None):
+    # TIMEOUT is the timeout of a single attempt (in seconds), not of the whole
+    # call: with the default RETRIES=2 a request that keeps timing out can take
+    # up to TIMEOUT * (RETRIES + 1) seconds before it gives up.  Pass RETRIES=0
+    # when the caller does its own retrying (for example by walking a list of
+    # servers one by one) and wants a hard TIMEOUT per attempt.
+    def __init__(self, TIMEOUT=DEFAULT_TIMEOUT, headers=None, RETRIES=2):
         self.headers = headers
         self.timeout = TIMEOUT
+        self.retries = RETRIES
 
     def hadapter(self):
         if 'DEFAULT_METHOD_WHITELIST' in dir(Retry):
             retries = Retry(
-                total=2,
+                total=self.retries,
                 status_forcelist=[429, 500, 502, 503, 504],
                 method_whitelist=["HEAD", "GET", "OPTIONS"]
             )
         else:
             retries = Retry(
-                total=2,
+                total=self.retries,
                 status_forcelist=[429, 500, 502, 503, 504],
                 allowed_methods=["HEAD", "GET", "OPTIONS"]
             )
@@ -46,6 +52,9 @@ class MakeRequest():
 
         http = TimeoutSession(timeout=self.timeout)
         http.headers.update(self.headers or {})
-        http.mount("http://", TimeoutHTTPAdapter(max_retries=retries))
-        http.mount("https://", TimeoutHTTPAdapter(max_retries=retries))
+        # Pass the timeout to the adapters as well: the session already sets it
+        # on every request, but this keeps the timeout enforced even if a call
+        # bypasses the session level.
+        http.mount("http://", TimeoutHTTPAdapter(max_retries=retries, timeout=self.timeout))
+        http.mount("https://", TimeoutHTTPAdapter(max_retries=retries, timeout=self.timeout))
         return http

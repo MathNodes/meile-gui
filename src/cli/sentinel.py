@@ -1,10 +1,7 @@
 import collections
 from os import path, chdir
 import re
-import requests
-from requests.exceptions import ReadTimeout, ConnectionError, HTTPError
-from urllib3.exceptions import InsecureRequestWarning, ResponseError
-from subprocess import Popen, PIPE, STDOUT
+from subprocess import Popen, PIPE, STDOUT, run
 from datetime import datetime,timedelta
 import time
 from urllib.parse import urlparse
@@ -54,7 +51,7 @@ class NodeTreeData():
         self.MNAPI = CONFIG['network'].get('mnapi', HTTParams.SERVER_URL)
         
     def get_api_server(self):
-        Request = HTTPRequests.MakeRequest(TIMEOUT=25) # long timeout in case there is heavy load
+        Request = HTTPRequests.MakeRequest(TIMEOUT=3, RETRIES=0)
         http = Request.hadapter()
         
         CONFIG = MeileConfig.read_configuration(MeileConfig.CONFFILE)
@@ -65,7 +62,7 @@ class NodeTreeData():
             ipapi_json = resp.json()
         except Exception as e:
             print(str(e))
-            return HTTParams.NODE_API[random.randint(0, len(HTTParams.NODE_API) -1)]
+            return HTTParams.NODE_APIS[random.randint(0, len(HTTParams.NODE_APIS) -1)]
         
         
         client_country = ipapi_json['country']
@@ -80,7 +77,7 @@ class NodeTreeData():
             
         except Exception as e:
             print(str(e))
-            return HTTParams.NODE_API[random.randint(0, len(HTTParams.NODE_API) -1)]
+            return HTTParams.NODE_APIS[random.randint(0, len(HTTParams.NODE_APIS) -1)]
         
         cache_urls = []
         country_urls = []
@@ -98,87 +95,91 @@ class NodeTreeData():
         
         if len(country_urls) > 0:
             return country_urls[random.randint(0, len(country_urls) -1)]
-        elif len(cache_urls) == 1:
-            return cache_urls[0]
-        else:
+        elif len(cache_urls) > 0:
             return cache_urls[random.randint(0, len(cache_urls) -1)]
+        else:
+            # No cache server for this country/continent: use the hard coded list.
+            return HTTParams.NODE_APIS[random.randint(0, len(HTTParams.NODE_APIS) -1)]
 
         
     def get_nodes(self, latency, *kwargs):
         AllNodesInfo = []
         ninfos       = []
         data = []
-        
-        CACHE_SERVER = self.get_api_server()
-        # Use Cache Server for faster loading.  
-        Request = HTTPRequests.MakeRequest(TIMEOUT=23) # long timeout in case there is heavy load
+    
+        LOAD_BUDGET = 19
+        Request = HTTPRequests.MakeRequest(TIMEOUT=7, RETRIES=0)
         http = Request.hadapter()
-        retries = 0
-        while True and retries < 5:
+
+        CACHE_SERVER = self.get_api_server()
+        cache_servers = [CACHE_SERVER]
+        for server in HTTParams.NODE_APIS:
+            if server not in cache_servers:
+                cache_servers.append(server)
+        
+        start = time.time()
+        for CACHE_SERVER in cache_servers:
+            remaining = LOAD_BUDGET - (time.time() - start)
+            if remaining <= 0:
+                print(f"Cache server lookup took longer than {LOAD_BUDGET}s. Loading without nodes.")
+                break
             try:
-                #N = random.randint(0, len(HTTParams.NODE_API) -1)
-                try: 
-                    r = http.get(CACHE_SERVER)
-                    r.raise_for_status()
-                except (ReadTimeout, ConnectionError, HTTPError):
-                    print(f"Server error for {CACHE_SERVER}. Switching to backup server.")
-                    CACHE_SERVER = HTTParams.NODE_APIS[random.randint(0, len(HTTParams.NODE_APIS)-1)] 
-                    continue
-                except requests.RequestException as e:
-                    print(f"Server error for {CACHE_SERVER}. Switching to backup server.")
-                    CACHE_SERVER = HTTParams.NODE_APIS[random.randint(0, len(HTTParams.NODE_APIS)-1)] 
-                    continue
+                r = http.get(CACHE_SERVER, timeout=remaining)
+                r.raise_for_status()
                 data = r.json()
-                if not data:
-                    retries += 1
-                    if retries >= 2:
-                        CACHE_SERVER = HTTParams.NODE_APIS[random.randint(0, len(HTTParams.NODE_APIS)-1)]
-                    continue
-                #rint(data)
-                for node in data:
-                    ninfos.append(node['moniker'])
-                    ninfos.append(node['node_address'])
-                    ninfos.append(node['gigabyte_prices'])
-                    ninfos.append(node['hourly_prices'])
-                    if "The Netherlands" in node['country']:
-                        node['country'] = "Netherlands"
-                    elif "Czech Republic" in node['country']:
-                        node['country'] = "Czechia"
-                    ninfos.append(node['country'])
-                    ninfos.append(node['city'])
-                    ninfos.append(node['latitude'])
-                    ninfos.append(node['longitude'])
-                    ninfos.append(node['bandwidth_down'])
-                    ninfos.append(node['bandwidth_up'])
-                    ninfos.append(node['connected_peers'])
-                    ninfos.append(node['max_peers'])
-                    ninfos.append(node['handshake'])
-                    if node['node_type'] == 1:
-                        ninfos.append("WireGuard")
-                    elif node['node_type'] == 2:
-                        ninfos.append("V2Ray")
-                    elif node['node_type'] == 3:
-                        ninfos.append("OpenVPN")
-                    elif node['node_type'] == 4:
-                        ninfos.append("XRay")
-                    elif node['node_type'] == 5:
-                        ninfos.append("AmneziaWG")
-                    elif node['node_type'] == 6:
-                        ninfos.append("Hysteria2")
-                    else:
-                        ninfos.append("Undefined")
-                    ninfos.append(node['node_version'])
-                    ninfos.append(node['isp_type'])
-                    ninfos.append(node['score'])
-                    ninfos.append(node['votes'])
-                    ninfos.append(node['formula'])
-                    AllNodesInfo.append(dict(zip(NodeKeys.NodesInfoKeys, ninfos)))
-                    ninfos.clear()
-                break
             except Exception as e:
-                print(str(e))
+                print(f"Server error for {CACHE_SERVER}: {e}. Switching to backup server.")
                 data = []
-                break
+                continue
+            if not data:
+                print(f"Empty response from {CACHE_SERVER}. Switching to backup server.")
+                continue
+            break
+        
+        try:
+            for node in data:
+                ninfos.append(node['moniker'])
+                ninfos.append(node['node_address'])
+                ninfos.append(node['gigabyte_prices'])
+                ninfos.append(node['hourly_prices'])
+                if "The Netherlands" in node['country']:
+                    node['country'] = "Netherlands"
+                elif "Czech Republic" in node['country']:
+                    node['country'] = "Czechia"
+                ninfos.append(node['country'])
+                ninfos.append(node['city'])
+                ninfos.append(node['latitude'])
+                ninfos.append(node['longitude'])
+                ninfos.append(node['bandwidth_down'])
+                ninfos.append(node['bandwidth_up'])
+                ninfos.append(node['connected_peers'])
+                ninfos.append(node['max_peers'])
+                ninfos.append(node['handshake'])
+                if node['node_type'] == 1:
+                    ninfos.append("WireGuard")
+                elif node['node_type'] == 2:
+                    ninfos.append("V2Ray")
+                elif node['node_type'] == 3:
+                    ninfos.append("OpenVPN")
+                elif node['node_type'] == 4:
+                    ninfos.append("XRay")
+                elif node['node_type'] == 5:
+                    ninfos.append("AmneziaWG")
+                elif node['node_type'] == 6:
+                    ninfos.append("Hysteria2")
+                else:
+                    ninfos.append("Undefined")
+                ninfos.append(node['node_version'])
+                ninfos.append(node['isp_type'])
+                ninfos.append(node['score'])
+                ninfos.append(node['votes'])
+                ninfos.append(node['formula'])
+                AllNodesInfo.append(dict(zip(NodeKeys.NodesInfoKeys, ninfos)))
+                ninfos.clear()
+        except Exception as e:
+            print(str(e))
+            AllNodesInfo = []
+            data = []
         
         AllNodesInfoSorted = sorted(AllNodesInfo, key=lambda d: d[NodeKeys.NodesInfoKeys[4]])
         
