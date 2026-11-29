@@ -158,11 +158,14 @@ class HTTParams():
         {"Name" : "BusurNodes", "Country" : "Global" , "url" : "grpc-sentinel.busurnode.com:443"},
         {"Name" : "Sentinel DAO", "Country" : "Global" , "url" : "grpc.sentineldao.com:443"}
     ]
+    # Cache servers, kept in sync with https://aimokoivunen.mathnodes.com/api/cachelist
+    # (the bluefren cache moved from metabase.bluefren.xyz to metabase.bluefren.net
+    # and the noncompliance card id changed, see the live list).
     NODE_API = "https://ungovernable.dev/api/public/card/1643a397-ddbd-48b1-89f7-396d16606eb5/query/json"
     NODE_APIS = [NODE_API] +  [
                               "https://metabase.mathnodes.com/api/public/card/bdff9cda-e0b8-417e-afd0-a8736a329914/query/json",
                               "https://metabase.bluefren.net/api/public/card/4a891454-51da-462a-a5df-e85ca17c05d5/query/json",
-                              "https://cache.noncompliance.org/api/public/card/bc75f719-db4a-44b8-9688-f5793742a203/query/json"
+                              "https://cache.noncompliance.org/api/public/card/bf0411d7-552c-4418-9969-cece3226a489/query/json"
                               ]
     
     DNSSERVERS = [{'Country' : 'DNSCrypt'    , 'ip' : '127.0.0.1'},
