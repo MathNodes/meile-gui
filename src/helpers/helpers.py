@@ -80,3 +80,26 @@ def is_ecryptfs_mounted():
             if 'ecryptfs' in line:
                 return True
     return False
+
+
+def resolve_node_identity(carousel_data, protocol=None):
+    '''Return ``(moniker, address, protocol)`` of a node as plain strings.
+
+    ``carousel_data`` is ``MainWindow.NodeCarouselData``, the dict that is
+    filled in when a node is picked in the node carousel.  It is reset to all
+    ``None`` (``MainWindow.clear_node_carousel``) as soon as the user leaves
+    the node carousel, which can happen while a connection is still being
+    established, so the identity of a node has to be resolved when the
+    connection is asked for, not when it comes up.
+
+    Kivy's text widgets raise on ``None`` (``TextInput.text = None`` ends in
+    ``'NoneType' object has no attribute 'replace'``), hence the empty string
+    fallbacks.  ``protocol`` is used when the carousel data carries none, and
+    the address stands in for a missing moniker (the Sessions screen does the
+    same).
+    '''
+    carousel_data = carousel_data or {}
+    moniker  = carousel_data.get('moniker') or carousel_data.get('address') or ''
+    address  = carousel_data.get('address') or ''
+    protocol = carousel_data.get('protocol') or protocol or ''
+    return str(moniker), str(address), str(protocol)
