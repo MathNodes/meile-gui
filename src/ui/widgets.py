@@ -2969,7 +2969,8 @@ class NodeCarousel(MDBoxLayout):
                                    sub_deposit=deposit,
                                    units=sub_node[3],
                                    hourly=sub_node[4],
-                                   price = hwf.price)
+                                   price = hwf.price,
+                                   moniker=sub_node[2])
             else:
                 self.dialog = MDDialog(
                     title="Error Processing subscription: %s" % hwf.returncode[1],

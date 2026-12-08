@@ -18,7 +18,7 @@ from cli.v2ray import V2RayHandler
 from fiat.stripe_pay.dist import scrtsxx
 from adapters.ChangeDNS import ChangeDNS
 from adapters.DNSCryptproxy import HandleDNSCryptProxy as dcp
-from helpers.helpers import format_byte_size
+from helpers.helpers import format_byte_size, resolve_node_identity
 from helpers.bandwidth import compute_consumed_data, compute_consumed_hours, init_GetConsumedWhileConnected, GetConsumedWhileConnected, GetTotalDataWhileConnected
 from helpers.aes import SecureSeed
 from helpers.share import share_details
@@ -464,6 +464,7 @@ class MainWindow(Screen):
                         hourly: bool = False,
                         price: dict = {},
                         session_id: int = None,
+                        moniker: str = "",
                         ):
         
         @delayable
@@ -538,8 +539,16 @@ class MainWindow(Screen):
                 if self.hwf.connected['result']:
                     print("CONNECTED!!!")
                     self.CONNECTED = True
-                    Moniker = self.NodeCarouselData['moniker']
-                    self.NodeCarouselDataConnectedNode = deepcopy(self.NodeCarouselData)
+                    # The node this tunnel was brought up with.  NodeCarouselData
+                    # itself may have been reset while the connection was being
+                    # established, hence the values resolved at the top of
+                    # connect_routine.
+                    self.NodeCarouselDataConnectedNode = deepcopy(self.NodeCarouselData or {})
+                    self.NodeCarouselDataConnectedNode.update({
+                        "moniker"  : Moniker,
+                        "address"  : NodeAddress,
+                        "protocol" : NodeProtocol,
+                    })
                     
                     if hourly:
                         self.setQuotaClock(units, True)
@@ -559,7 +568,7 @@ class MainWindow(Screen):
                     # set into the shareable string, QR code and hint.
                     uri, qr_img, warning = share_details(
                         proto or protocol,
-                        self.NodeCarouselData['moniker'],
+                        Moniker,
                     )
                     connected_content.ids.uri.text = uri
                     connected_content.ids.qr_img.source = qr_img
@@ -614,12 +623,12 @@ class MainWindow(Screen):
                                 on_release=partial(self.call_ip_get, False, "")
                             ),])
                 self.dialog.open()
+
+        Moniker, NodeAddress, NodeProtocol = resolve_node_identity(self.NodeCarouselData, protocol)
+        NodeAddress = NodeAddress or node
+        Moniker     = Moniker or moniker or NodeAddress
         
         if session_id is not None:
-            # The Sessions screen only reconnects while no tunnel is up (it
-            # checks MainWindow.CONNECTED itself), so the state of the Connect
-            # button is not consulted here.  `proto` keeps the share string of
-            # the connected dialog on the protocol of the session.
             proto = None
             connect()
             return
@@ -628,9 +637,9 @@ class MainWindow(Screen):
             #print(self.NodeCarouselData)
             if self.PlanID:
                 ID       = self.PlanID
-                naddress = self.NodeCarouselData['address']
+                naddress = NodeAddress
                 self.node_address = deepcopy(naddress)
-                proto    = self.NodeCarouselData['protocol']
+                proto    = NodeProtocol
                 deposit  = "dvpn"
                 PlanConnect = True
                 connect()
@@ -1352,7 +1361,12 @@ class MainWindow(Screen):
                 
             #self.warp_disconnect(None)
             self.dialog = None
-            rating_dialog = RatingContent(self.NodeCarouselData['moniker'], self.NodeCarouselData['address'])
+            # The node that was connected: NodeCarouselData is cleared when the
+            # user leaves the node carousel, so it cannot be used here (a None
+            # moniker makes the labels of the rating dialog raise).
+            connected_node = getattr(self, 'NodeCarouselDataConnectedNode', None) or {}
+            rating_dialog = RatingContent(connected_node.get('moniker') or "",
+                                          connected_node.get('address') or "")
             
             self.dialog = MDDialog(
                 title="Node Rating",
@@ -1719,9 +1733,19 @@ class MainWindow(Screen):
             
     def set_protected_icon(self, setbool, moniker):
         
+        # The map widgets are Kivy text widgets, which raise on None
+        # (TextInput.text = None ends in "'NoneType' object has no attribute
+        # 'replace'"), and the carousel data can be cleared while the tunnel is
+        # coming up, so the values are coerced here as a last line of defence.
+        moniker  = "" if moniker is None else str(moniker)
+        protocol = str((self.NodeCarouselData or {}).get('protocol') or "")
+        
         try: 
+            # The button is flipped first: the state of the connection has to be
+            # visible even if one of the labels below fails to update.
+            self.ids.connect_button.source = self.return_connect_button("d" if setbool else "c")
+            self.map_widget_2.text = moniker
             if setbool:
-                self.map_widget_2.text = moniker
                 self.map_widget_3.text = "PROTECTED"
                 anim = (
                     Animation(opacity=0.2, duration=0.8, t='in_out_sine') +
@@ -1729,14 +1753,11 @@ class MainWindow(Screen):
                 )
                 anim.repeat = True
                 anim.start(self.map_widget_3)
-                self.map_widget_4.text = self.NodeCarouselData['protocol']
-                self.ids.connect_button.source = self.return_connect_button("d")
+                self.map_widget_4.text = protocol
             else:
-                self.map_widget_2.text = moniker
                 self.map_widget_3.text = "UNPROTECTED"
                 Animation.cancel_all(self.map_widget_3)
                 self.map_widget_4.text = ""
-                self.ids.connect_button.source = self.return_connect_button("c")
         except Exception as e:
             print(str(e))
             return
@@ -3020,7 +3041,8 @@ class SessionsScreen(MDBoxLayout):
         }
         self.mw.connect_routine(node=session['node_address'],
                                 protocol=session['protocol'],
-                                session_id=session['id'])
+                                session_id=session['id'],
+                                moniker=session.get('moniker'))
 
     def error_dialog(self, message):
         '''Report why a session cannot be brought up again.'''
