@@ -443,7 +443,7 @@ class MainWindow(Screen):
         self.menu = MDDropdownMenu(items=menu_items, 
                                    caller=self.ids.settings_menu,
                                    width_mult=3,
-                                   position="center",
+                                   position="auto",
                                    max_height=max_height,
                                    md_bg_color=get_color_from_hex(MeileColors.BLACK))
         
@@ -1851,7 +1851,7 @@ class WalletScreen(Screen):
         self.menu = MDDropdownMenu(items=menu_items, 
                                    caller=self.ids.wallet_menu,
                                    width_mult=3,
-                                   position="center",
+                                   position="auto",
                                    max_height=max_height,
                                    md_bg_color=get_color_from_hex(MeileColors.BLACK))
         # Counts the balance requests so a slow answer of an old request can be
