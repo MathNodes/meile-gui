@@ -608,7 +608,7 @@ class NodeTreeData():
 def disconnect(protocol):
     import platform
     pltfrm = platform.system()
-    if protocol in [NodeKeys.ProtocolTypes[1],NodeKeys.ProtocolTypes[3],NodeKeys.ProtocolTypes[5]]:
+    if protocol in [NodeKeys.ProtocolTypes[1],NodeKeys.ProtocolTypes[3],NodeKeys.ProtocolTypes[5]]: #v2ray, xray, hysteria
         try:
             if pltfrm == Arch.WINDOWS:
                 V2Ray = V2RayHandler(v2ray_tun2routes_connect_bash + " down")
@@ -623,7 +623,7 @@ def disconnect(protocol):
         except Exception as e:
             print(str(e))
             return 1, True
-    elif protocol == NodeKeys.ProtocolTypes[0]:
+    elif protocol == NodeKeys.ProtocolTypes[0]: #wireguard
         
         if pltfrm == Arch.WINDOWS:
             with open(path.join(MeileConfig.BASEBINDIR, 'disconnect.bat'), 'w') as DISBATFILE:
@@ -659,7 +659,7 @@ def disconnect(protocol):
             proc_out,proc_err = proc1.communicate()
             return proc1.returncode, False
         
-    elif protocol == NodeKeys.ProtocolTypes[4]:
+    elif protocol == NodeKeys.ProtocolTypes[4]: # Amnezia
         
         if pltfrm == Arch.WINDOWS:
             with open(path.join(MeileConfig.BASEBINDIR, 'disconnect.bat'), 'w') as DISBATFILE:
