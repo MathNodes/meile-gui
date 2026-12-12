@@ -22,6 +22,7 @@ from conf.meile_config import MeileGuiConfig
 from typedef.konstants import IBCTokens, ConfParams, HTTParams, MEILE_PLAN_WALLET, Arch, TextStrings, NodeKeys
 from adapters import HTTPRequests, DNSRequests
 from cli.v2ray import V2RayHandler, V2RayConfiguration, V2RayFragmentConfiguration
+from cli.sentinel import disconnect
 from helpers.wireguard import WgKey, is_amnezia_config
 from helpers.xray import is_xray_config
 from helpers.helpers import resolve_address, natural_gateway, wait_for_tunnel_iface
@@ -1742,7 +1743,7 @@ class HandleWalletFunctions():
         '''
         import subprocess
 
-        if type in [NodeKeys.ProtocolTypes[0],NodeKeys.ProtocolTypes[4]]:
+        if type in [NodeKeys.ProtocolTypes[0],NodeKeys.ProtocolTypes[4]]:# WG & Amnezia
             iface = "wg99" 
             if response is not None and decode is not None:
                 config_file = self.write_wireguard_config(
@@ -1768,7 +1769,7 @@ class HandleWalletFunctions():
                     
             if pltfrm == Arch.LINUX:
                 # For AmneziaWG, you might need to use a different command
-                if type == "AmneziaWG":
+                if type == NodeKeys.ProtocolTypes[4]:
                     # Assuming you have AmneziaWG tools installed (awg-quick instead of wg-quick)
                     command = (
                         f"ip link delete {iface} 2>/dev/null || true; "
@@ -1840,6 +1841,7 @@ class HandleWalletFunctions():
                                       "result": False, 
                                       "status" : "Error establising connection to internet. Try a differnt node.", 
                                       "session_id" : session_id}
+                    disconnect(protocol=type)
                 sleep(1)
                 conndesc.close()
                 return
@@ -1927,7 +1929,7 @@ class HandleWalletFunctions():
                     chdir(MeileConfig.BASEDIR)
                 return
             
-        elif type == NodeKeys.ProtocolTypes[3]:
+        elif type == NodeKeys.ProtocolTypes[3]: #xray
             if pltfrm in [Arch.OSX, Arch.WINDOWS]:
                 chdir(MeileConfig.BASEBINDIR)
             conndesc.write("Bringing up XRAY socks tunnel...\n")
@@ -2003,7 +2005,7 @@ class HandleWalletFunctions():
                 if pltfrm in [Arch.OSX, Arch.WINDOWS]:
                     chdir(MeileConfig.BASEDIR)
                 return
-        elif type == NodeKeys.ProtocolTypes[5]:
+        elif type == NodeKeys.ProtocolTypes[5]: # Hysteria
             if pltfrm in [Arch.OSX, Arch.WINDOWS]:
                 chdir(MeileConfig.BASEBINDIR)
             conndesc.write("Bringing up Hysteria2 socks tunnel...\n")
